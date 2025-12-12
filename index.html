@@ -1,0 +1,350 @@
+import React, { useState, useEffect } from 'react';
+import { Volume2, BookOpen, Activity, Check, X, RefreshCw, Info } from 'lucide-react';
+
+const DigestiveApp = () => {
+  const [activeTab, setActiveTab] = useState('glossary');
+  const [selectedTerm, setSelectedTerm] = useState(null);
+  const [clozeAnswers, setClozeAnswers] = useState({});
+  const [showResults, setShowResults] = useState(false);
+  const [score, setScore] = useState(0);
+
+  // Data: Terms, Definitions, Images, and Category
+  // Images are sourced from Wikimedia Commons (Public Domain/CC)
+  const terms = [
+    {
+      id: "ingestion",
+      word: "Ingestion",
+      definition: "The process of taking food, drink, or another substance into the body by swallowing or absorbing it.",
+      image: "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c5/Digestive_system_diagram_en.svg/388px-Digestive_system_diagram_en.svg.png",
+      category: "Process"
+    },
+    {
+      id: "esophagus",
+      word: "Esophagus",
+      definition: "A muscular tube connecting the throat (pharynx) with the stomach. It moves food via peristalsis.",
+      image: "https://upload.wikimedia.org/wikipedia/commons/thumb/9/93/Illu_esophagus.jpg/375px-Illu_esophagus.jpg",
+      category: "Organ"
+    },
+    {
+      id: "peristalsis",
+      word: "Peristalsis",
+      definition: "A series of wave-like muscle contractions that move food through the digestive tract.",
+      image: "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b4/Peristalsis.png/640px-Peristalsis.png",
+      category: "Mechanism"
+    },
+    {
+      id: "stomach",
+      word: "Stomach",
+      definition: "A muscular organ located on the left side of the upper abdomen that receives food from the esophagus and secretes acid and enzymes.",
+      image: "https://upload.wikimedia.org/wikipedia/commons/thumb/e/ea/Stomach_diagram.svg/640px-Stomach_diagram.svg.png",
+      category: "Organ"
+    },
+    {
+      id: "pepsin",
+      word: "Pepsin",
+      definition: "An enzyme found in gastric juice that digests proteins into smaller peptides.",
+      image: "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c2/Pepsin_reaction.svg/640px-Pepsin_reaction.svg.png",
+      category: "Enzyme"
+    },
+    {
+      id: "small_intestine",
+      word: "Small Intestine",
+      definition: "The part of the intestine that runs between the stomach and the large intestine; the duodenum, jejunum, and ileum.",
+      image: "https://upload.wikimedia.org/wikipedia/commons/thumb/5/5e/Blausen_0817_SmallIntestine_Anatomy.png/640px-Blausen_0817_SmallIntestine_Anatomy.png",
+      category: "Organ"
+    },
+    {
+      id: "villi",
+      word: "Villi",
+      definition: "Small, finger-like projections that extend into the lumen of the small intestine to increase surface area for absorption.",
+      image: "https://upload.wikimedia.org/wikipedia/commons/thumb/1/15/Intestinal_villus_simplified.svg/640px-Intestinal_villus_simplified.svg.png",
+      category: "Structure"
+    },
+    {
+      id: "pancreas",
+      word: "Pancreas",
+      definition: "A glandular organ located in the abdomen. It produces insulin and secretes digestive enzymes into the duodenum.",
+      image: "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a6/Blausen_0699_PancreasAnatomy2.png/640px-Blausen_0699_PancreasAnatomy2.png",
+      category: "Organ"
+    },
+    {
+      id: "bile",
+      word: "Bile",
+      definition: "A bitter greenish-brown alkaline fluid that aids digestion (emulsification of lipids) and is secreted by the liver and stored in the gallbladder.",
+      image: "https://upload.wikimedia.org/wikipedia/commons/thumb/8/80/Biliary_system_multilingual.svg/518px-Biliary_system_multilingual.svg.png",
+      category: "Substance"
+    },
+    {
+      id: "large_intestine",
+      word: "Large Intestine",
+      definition: "The last part of the gastrointestinal tract and of the digestive system. Water is absorbed here and the remaining waste material is stored as feces.",
+      image: "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e1/Blausen_0600_LargeIntestine.png/640px-Blausen_0600_LargeIntestine.png",
+      category: "Organ"
+    }
+  ];
+
+  // Text-to-Speech Function
+  const speak = (text) => {
+    if ('speechSynthesis' in window) {
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = 'en-US'; // Set to English
+      utterance.rate = 0.9; // Slightly slower for clarity
+      window.speechSynthesis.speak(utterance);
+    } else {
+      alert("Sintesi vocale non supportata dal tuo browser.");
+    }
+  };
+
+  // Cloze Test Logic
+  const clozeTextParts = [
+    "Digestion starts in the mouth, where mechanical breakdown begins. After swallowing, the bolus moves down the ",
+    { id: "q1", answer: "esophagus" },
+    " thanks to rhythmic contractions called ",
+    { id: "q2", answer: "peristalsis" },
+    ". It then enters the ",
+    { id: "q3", answer: "stomach" },
+    ", an acidic environment where the enzyme ",
+    { id: "q4", answer: "pepsin" },
+    " begins digesting proteins. The mixture, now called chyme, passes into the ",
+    { id: "q5", answer: "small_intestine" },
+    ". Here, enzymes from the ",
+    { id: "q6", answer: "pancreas" },
+    " and ",
+    { id: "q7", answer: "bile" },
+    " (produced by the liver) continue the chemical breakdown. Nutrients are then absorbed into the bloodstream through tiny projections called ",
+    { id: "q8", answer: "villi" },
+    ". Finally, unabsorbed material moves to the ",
+    { id: "q9", answer: "large_intestine" },
+    " where water is reabsorbed before elimination."
+  ];
+
+  const handleClozeChange = (questionId, value) => {
+    setClozeAnswers(prev => ({
+      ...prev,
+      [questionId]: value
+    }));
+  };
+
+  const checkCloze = () => {
+    let newScore = 0;
+    clozeTextParts.forEach(part => {
+      if (typeof part === 'object') {
+        if (clozeAnswers[part.id] === part.answer) {
+          newScore++;
+        }
+      }
+    });
+    setScore(newScore);
+    setShowResults(true);
+  };
+
+  const resetCloze = () => {
+    setClozeAnswers({});
+    setShowResults(false);
+    setScore(0);
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 font-sans text-slate-800">
+      
+      {/* HEADER */}
+      <header className="bg-blue-700 text-white p-6 shadow-md">
+        <div className="max-w-5xl mx-auto flex flex-col md:flex-row justify-between items-center">
+          <div>
+            <h1 className="text-2xl font-bold flex items-center gap-2">
+              <Activity className="h-6 w-6" /> CLIL: Digestive System
+            </h1>
+            <p className="text-blue-200 text-sm mt-1">Scienze Applicate - Classe 4ª - Scaffolding Input Phase</p>
+          </div>
+          <div className="mt-4 md:mt-0 flex gap-2">
+            <button 
+              onClick={() => setActiveTab('glossary')}
+              className={`px-4 py-2 rounded-lg font-medium transition ${activeTab === 'glossary' ? 'bg-white text-blue-700' : 'bg-blue-600 hover:bg-blue-500'}`}
+            >
+              <BookOpen className="inline w-4 h-4 mr-2"/> Glossary
+            </button>
+            <button 
+              onClick={() => setActiveTab('practice')}
+              className={`px-4 py-2 rounded-lg font-medium transition ${activeTab === 'practice' ? 'bg-white text-blue-700' : 'bg-blue-600 hover:bg-blue-500'}`}
+            >
+              <Activity className="inline w-4 h-4 mr-2"/> Practice
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* MAIN CONTENT */}
+      <main className="max-w-5xl mx-auto p-6">
+        
+        {/* TAB 1: GLOSSARY */}
+        {activeTab === 'glossary' && (
+          <div className="animate-fade-in">
+            <div className="mb-6 p-4 bg-blue-50 border-l-4 border-blue-500 rounded text-sm text-blue-800 flex items-start">
+              <Info className="w-5 h-5 mr-2 flex-shrink-0" />
+              <p>Clicca su una carta per vedere l'immagine e ascoltare la pronuncia. Usa questi termini per studiare le funzioni degli organi digestivi.</p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+              {terms.map((term) => (
+                <div 
+                  key={term.id}
+                  onClick={() => setSelectedTerm(term)}
+                  className="bg-white rounded-xl shadow-sm hover:shadow-xl transition-all cursor-pointer border border-slate-200 overflow-hidden group hover:-translate-y-1"
+                >
+                  <div className="h-32 bg-slate-100 relative overflow-hidden flex items-center justify-center">
+                     <img 
+                      src={term.image} 
+                      alt={term.word} 
+                      className="object-cover w-full h-full opacity-90 group-hover:opacity-100 transition-opacity"
+                      onError={(e) => {
+                        e.target.onerror = null;
+                        e.target.src = "https://via.placeholder.com/300x200?text=Image+Unavailable";
+                      }}
+                    />
+                    <div className="absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-10 transition-all" />
+                  </div>
+                  <div className="p-4">
+                    <span className="text-xs font-bold text-blue-600 uppercase tracking-wide">{term.category}</span>
+                    <h3 className="text-xl font-bold text-slate-800 mt-1">{term.word}</h3>
+                    <p className="text-slate-500 text-sm mt-2 line-clamp-2">{term.definition}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 2: CLOZE TEST */}
+        {activeTab === 'practice' && (
+          <div className="animate-fade-in max-w-3xl mx-auto bg-white p-8 rounded-xl shadow-lg border border-slate-200">
+            <h2 className="text-2xl font-bold mb-4 text-slate-800 border-b pb-2">Scaffolding Activity: Complete the Text</h2>
+            <p className="mb-6 text-slate-600">
+              Scegli il termine corretto dal menù a tendina per completare la descrizione del processo digestivo.
+            </p>
+
+            <div className="leading-9 text-lg text-justify text-slate-700">
+              {clozeTextParts.map((part, index) => {
+                if (typeof part === 'string') {
+                  return <span key={index}>{part}</span>;
+                } else {
+                  const isCorrect = showResults && clozeAnswers[part.id] === part.answer;
+                  const isWrong = showResults && clozeAnswers[part.id] !== part.answer;
+                  
+                  return (
+                    <span key={index} className="inline-block mx-1">
+                      <div className="relative inline-block">
+                        <select
+                          className={`appearance-none pl-3 pr-8 py-1 rounded border-2 font-medium focus:outline-none cursor-pointer
+                            ${showResults 
+                              ? (isCorrect 
+                                  ? 'border-green-500 bg-green-50 text-green-700' 
+                                  : 'border-red-500 bg-red-50 text-red-700') 
+                              : 'border-blue-200 bg-blue-50 text-blue-800 hover:border-blue-400'
+                            }
+                          `}
+                          value={clozeAnswers[part.id] || ""}
+                          onChange={(e) => handleClozeChange(part.id, e.target.value)}
+                          disabled={showResults}
+                        >
+                          <option value="" disabled>Select...</option>
+                          {terms.map(t => (
+                            <option key={t.id} value={t.id}>{t.word}</option>
+                          ))}
+                        </select>
+                        <div className="absolute inset-y-0 right-0 flex items-center px-2 pointer-events-none">
+                          {showResults ? (
+                            isCorrect ? <Check className="w-4 h-4 text-green-600"/> : <X className="w-4 h-4 text-red-600"/>
+                          ) : (
+                            <svg className="w-4 h-4 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path></svg>
+                          )}
+                        </div>
+                      </div>
+                    </span>
+                  );
+                }
+              })}
+            </div>
+
+            <div className="mt-8 pt-6 border-t flex items-center justify-between">
+              {showResults ? (
+                <div className="flex items-center gap-4">
+                  <span className="text-xl font-bold">
+                    Score: <span className={score === 9 ? 'text-green-600' : 'text-blue-600'}>{score} / 9</span>
+                  </span>
+                  <button 
+                    onClick={resetCloze}
+                    className="flex items-center px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-lg font-medium transition"
+                  >
+                    <RefreshCw className="w-4 h-4 mr-2"/> Retry
+                  </button>
+                </div>
+              ) : (
+                <button 
+                  onClick={checkCloze}
+                  disabled={Object.keys(clozeAnswers).length < 9}
+                  className="px-6 py-2 bg-green-600 hover:bg-green-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white rounded-lg font-bold shadow-md transition transform hover:-translate-y-0.5"
+                >
+                  Check Answers
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </main>
+
+      {/* TERM MODAL */}
+      {selectedTerm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black bg-opacity-50 backdrop-blur-sm animate-fade-in">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full overflow-hidden flex flex-col md:flex-row">
+            
+            {/* Image Side */}
+            <div className="w-full md:w-1/2 bg-slate-100 flex items-center justify-center p-4 border-b md:border-b-0 md:border-r border-slate-200">
+               <img 
+                src={selectedTerm.image} 
+                alt={selectedTerm.word} 
+                className="max-h-64 object-contain"
+              />
+            </div>
+
+            {/* Content Side */}
+            <div className="w-full md:w-1/2 p-6 flex flex-col relative">
+              <button 
+                onClick={() => setSelectedTerm(null)}
+                className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 transition"
+              >
+                <X className="w-6 h-6" />
+              </button>
+
+              <span className="text-xs font-bold text-blue-600 uppercase tracking-wide mb-1">{selectedTerm.category}</span>
+              <h2 className="text-3xl font-bold text-slate-800 mb-4">{selectedTerm.word}</h2>
+              
+              <div className="flex-grow">
+                <p className="text-lg text-slate-600 leading-relaxed italic">
+                  "{selectedTerm.definition}"
+                </p>
+              </div>
+
+              <div className="mt-8 pt-6 border-t border-slate-100">
+                <button 
+                  onClick={() => speak(selectedTerm.word + ". " + selectedTerm.definition)}
+                  className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-medium transition shadow-md group"
+                >
+                  <Volume2 className="w-5 h-5 group-hover:scale-110 transition-transform" />
+                  Listen to Pronunciation
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* FOOTER */}
+      <footer className="mt-12 bg-slate-800 text-slate-400 py-6 text-center text-sm">
+        <p>CLIL Module: The Digestive System | Scaffolding Input Phase</p>
+        <p className="mt-1 text-xs">Images sourced from Wikimedia Commons (Public Domain / CC BY-SA)</p>
+      </footer>
+    </div>
+  );
+};
+
+export default DigestiveApp;
